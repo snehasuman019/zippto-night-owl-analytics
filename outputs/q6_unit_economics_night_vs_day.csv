@@ -1,0 +1,3 @@
+day_or_night,orders,avg_gmv,avg_discount,avg_delivery_fee,net_rev_per_order,rider_cost_per_order,pkg_cost_per_order,store_cost_per_order_57d,cm_per_order_57d,store_cost_per_order_56d,cm_per_order_56d,cm_after_refund_57d,total_cm_57d,total_cm_56d
+Night,29343,475.08,10.84,11.58,113.71,58.0,7.0,71.49,-22.78,70.23,-21.52,-25.62,-668313.43,-631513.43
+Day,144383,575.3,11.73,15.0,138.99,34.81,7.0,0.0,97.17,0.0,97.17,94.88,14030313.76,14030313.76

@@ -1,0 +1,5 @@
+city,night_orders,aov,net_rev_per_order,rider_per_order,pkg_per_order,store_cost_per_order_57d,cm_per_night_order_57d,cm_per_night_order_56d,total_night_cm_57d,total_night_cm_56d,zero_order_sn_57d
+Hyderabad,5061,478.21,114.65,58.0,7.0,103.62,-53.96,-52.14,-273096.17,-263896.17,4
+Gurugram,5239,471.39,112.68,58.0,7.0,100.1,-52.41,-50.65,-274579.95,-265379.95,4
+Mumbai,8973,472.94,113.01,58.0,7.0,58.44,-10.43,-9.41,-93621.58,-84421.58,4
+Bengaluru,10070,477.32,114.39,58.0,7.0,52.08,-2.68,-1.77,-27015.72,-17815.72,4
