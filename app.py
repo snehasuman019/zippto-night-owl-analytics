@@ -110,8 +110,8 @@ def main():
 
     st.title("🦉 Zippto Night Owl: Are Late-Night Orders Making or Losing Money?")
     st.caption(
-        "16-Week Analytics & Free-Delivery Experiment Readout • "
-        "Powered by Privacy-Safe Pre-Aggregated Cubes (Zero Raw Records Exposed)"
+        "Dataset: 16 Weeks (Aug 3 – Nov 22, 2026) • Default View: Post-Launch W9–W16 (28 Sep 2026 onwards) • "
+        "Privacy-Safe Pre-Aggregated Cubes (Zero Raw Records Exposed)"
     )
 
     # ------------------------------------------------------------------
@@ -201,25 +201,39 @@ def main():
         tot_rep = int(rep_f["repeat_customers"].sum())
         night_repeat_pct = 100.0 * tot_rep / tot_nc
         is_full_launch = set(launch_weeks_selected) == set(range(9, 17))
-        night_repeat_sub = f"{tot_rep:,} / {tot_nc:,} customers" + ("" if is_full_launch else " (W9–W16 basis)")
+        night_repeat_sub = f"{tot_rep:,} / {tot_nc:,} · W9–W16 (28 Sep+)" if is_full_launch else f"{tot_rep:,} / {tot_nc:,} (W9–W16 basis)"
     else:
         night_repeat_pct = 0.0
         night_repeat_sub = "No night orders in filter"
 
+    # Total across all 16 weeks (fixed reference from full dataset)
+    all_16w_orders = int(analysis["questions"]["Q1_delivered_orders_all_16w"])
+    is_default_launch = set(sel_weeks) == set(range(9, 17))
+    scope_label = "Since Launch · W9–W16 (28 Sep 2026+)" if is_default_launch else f"Filtered · W{min(sel_weeks)}–W{max(sel_weeks)}"
+    sn_scope = "57d incl. Nov 23" if (include_nov23 and night_band_selected) else ("56d" if night_band_selected else "Day only")
+
+    # Compact scope & 16-week reference banner
+    st.info(
+        f"**Total Delivered Orders (All 16 Weeks):** **{all_16w_orders:,}** (Aug 3 – Nov 22, 2026) "
+        f"  |  **Active KPI & Chart Scope:** **{scope_label}**"
+        + (" — *including Nov 23 spillover (16 zero-order store-nights)*" if include_nov23 else "")
+    )
+
     # KPI Strip
     c1, c2, c3, c4, c5, c6 = st.columns(6)
     with c1:
-        render_kpi("Delivered Orders", f"{total_orders:,}", f"Night: {night_orders_cnt:,} ({100*night_orders_cnt/total_orders:.1f}%)")
+        kpi1_title = "Delivered Orders (Since Launch)" if is_default_launch else "Delivered Orders (Filtered)"
+        render_kpi(kpi1_title, f"{total_orders:,}", f"Night: {night_orders_cnt:,} ({100*night_orders_cnt/total_orders:.1f}%) · {scope_label.split(' · ')[-1]}")
     with c2:
-        render_kpi("Gross GMV", f"₹{total_gmv/1e6:.2f}M", f"Net GMV: ₹{total_net_gmv/1e6:.2f}M")
+        render_kpi("Gross GMV", f"₹{total_gmv/1e6:.2f}M", f"Net: ₹{total_net_gmv/1e6:.2f}M · 28 Sep+" if is_default_launch else f"Net: ₹{total_net_gmv/1e6:.2f}M · Filtered")
     with c3:
-        render_kpi("AOV (GMV)", f"₹{aov:,.2f}", f"Avg disc: ₹{total_discount/total_orders:.2f}")
+        render_kpi("AOV (GMV)", f"₹{aov:,.2f}", f"Avg disc: ₹{total_discount/total_orders:.2f} · {'28 Sep+' if is_default_launch else 'Filtered'}")
     with c4:
-        render_kpi("CM / Order", f"₹{cm_per_order:,.2f}", f"Total CM: ₹{total_cm/1e6:.2f}M")
+        render_kpi("CM / Order", f"₹{cm_per_order:,.2f}", f"Total: ₹{total_cm/1e6:.2f}M · {sn_scope}")
     with c5:
         render_kpi("Night Repeat Rate", f"{night_repeat_pct:.2f}%", night_repeat_sub)
     with c6:
-        render_kpi("On-Time %", f"{on_time_pct:.2f}%", f"Avg delivery: {avg_deliv_min:.1f} min")
+        render_kpi("On-Time %", f"{on_time_pct:.2f}%", f"Avg: {avg_deliv_min:.1f} min · {'28 Sep+' if is_default_launch else 'Filtered'}")
 
     # ------------------------------------------------------------------
     # Tabs
