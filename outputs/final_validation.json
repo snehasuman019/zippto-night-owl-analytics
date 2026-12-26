@@ -1,0 +1,190 @@
+{
+  "audit_status": "PASS_WITH_DOCUMENTED_NOTES",
+  "checks": {
+    "Q5_promised_minutes_audit": {
+      "status": "PASS",
+      "distribution": [
+        {
+          "day_or_night": "Night",
+          "promised_minutes": 15,
+          "orders": 29343,
+          "on_time_orders": 23566,
+          "on_time_pct": 80.31,
+          "avg_deliv_min": 12.5144,
+          "min_deliv_min": 4.0,
+          "max_deliv_min": 27.0
+        },
+        {
+          "day_or_night": "Day",
+          "promised_minutes": 10,
+          "orders": 144383,
+          "on_time_orders": 96136,
+          "on_time_pct": 66.58,
+          "avg_deliv_min": 9.1219,
+          "min_deliv_min": 4.0,
+          "max_deliv_min": 25.0
+        }
+      ],
+      "boundary_check_lt_vs_eq": [
+        {
+          "day_or_night": "Night",
+          "strict_lt_pct": 71.66,
+          "exact_eq_pct": 8.65
+        },
+        {
+          "day_or_night": "Day",
+          "strict_lt_pct": 55.62,
+          "exact_eq_pct": 10.96
+        }
+      ],
+      "note": "promised_minutes is an explicit raw column (strictly 15 min for ALL 29,343 night orders and strictly 10 min for ALL 144,383 day orders). On-time uses delivered_minutes <= promised_minutes."
+    },
+    "Q10_duplicates_and_refunds_audit": {
+      "status": "PASS",
+      "raw_exact_row_duplicates": 1133,
+      "raw_order_id_duplicates": 3702,
+      "difference_non_exact_dupes": 2569,
+      "raw_test_order_id_duplicates": 17,
+      "pair_difference_classification": {
+        "exact_identical": 1133,
+        "diff_city_only": 1022,
+        "diff_source_ts_only": 775,
+        "diff_city_and_source_ts": 772,
+        "diff_financial_or_other": 0
+      },
+      "missing_unique_refunds": 0,
+      "raw_unique_refund_gmv": -3374553.45,
+      "clean_refund_table_gmv": -3374553.45,
+      "delivered_linked_refund_gmv": -3374553.45,
+      "refund_gmv_diff": 0.0,
+      "note": "Zero legitimate refund records were deleted. 100% of 10,005 unique refund rows are preserved and linked to DELIVERED parent orders via -R stripping. All 2,569 non-exact duplicates are differing city spelling and/or UTC/IST source_system copies with ZERO financial conflicts."
+    },
+    "Q6_store_night_cost_allocation": {
+      "status": "PASS",
+      "night_enabled_stores": 16,
+      "cost_per_store_night": 2300.0,
+      "fixed_56d_expected": 2060800.0,
+      "fixed_56d_actual": 2060800.0,
+      "fixed_57d_expected": 2097600.0,
+      "fixed_57d_actual": 2097600.0,
+      "allocated_to_delivered_orders": 2060800.0,
+      "unallocated_zero_order_store_nights_57d": 36800.0,
+      "reconciliation_gap_inr": 0.0,
+      "sql_q6_verified": {
+        "n_night": 29343,
+        "cm_56d": -21.52,
+        "cm_57d": -22.78,
+        "cm_before_store": 48.71
+      },
+      "net_revenue_formula_max_diff": 0.0,
+      "note": "WARNING for row-level summing: the 16 zero-order store-nights on 2026-11-23 (INR 36,800) have no orders to attach to in orders_delivered. Both sql/questions.sql and app.py correctly add total store_nights fixed cost at the aggregate level, avoiding omission of zero-order store-nights and avoiding double counting."
+    },
+    "Q7_city_cm_consistency": {
+      "status": "PASS",
+      "city_table": [
+        {
+          "city": "Hyderabad",
+          "n_orders": 5061,
+          "orders_per_store_night_56d": 22.59,
+          "cm_before_store": 49.65,
+          "store_per_ord_56d": 101.8,
+          "store_per_ord_57d": 103.62,
+          "cm_56d": -52.14,
+          "cm_57d": -53.96,
+          "total_cm_56d": -263896.17,
+          "total_cm_57d": -273096.17
+        },
+        {
+          "city": "Gurugram",
+          "n_orders": 5239,
+          "orders_per_store_night_56d": 23.39,
+          "cm_before_store": 47.68,
+          "store_per_ord_56d": 98.34,
+          "store_per_ord_57d": 100.1,
+          "cm_56d": -50.65,
+          "cm_57d": -52.41,
+          "total_cm_56d": -265379.95,
+          "total_cm_57d": -274579.95
+        },
+        {
+          "city": "Mumbai",
+          "n_orders": 8973,
+          "orders_per_store_night_56d": 40.06,
+          "cm_before_store": 48.01,
+          "store_per_ord_56d": 57.42,
+          "store_per_ord_57d": 58.44,
+          "cm_56d": -9.41,
+          "cm_57d": -10.43,
+          "total_cm_56d": -84421.58,
+          "total_cm_57d": -93621.58
+        },
+        {
+          "city": "Bengaluru",
+          "n_orders": 10070,
+          "orders_per_store_night_56d": 44.96,
+          "cm_before_store": 49.39,
+          "store_per_ord_56d": 51.16,
+          "store_per_ord_57d": 52.08,
+          "cm_56d": -1.77,
+          "cm_57d": -2.68,
+          "total_cm_56d": -17815.72,
+          "total_cm_57d": -27015.72
+        }
+      ],
+      "sum_city_cm_56d_gap": 0.01,
+      "sum_city_cm_57d_gap": 0.01,
+      "worst_city_56d": "Hyderabad",
+      "worst_city_57d": "Hyderabad"
+    },
+    "Q12_experiment_independent_validation": {
+      "status": "PASS",
+      "total_assigned_users": 42000,
+      "free_delivery_n": 21098,
+      "control_n": 20902,
+      "mean_treatment": 0.746706,
+      "mean_control": 0.650129,
+      "diff": 0.096577,
+      "pct_lift": 14.85,
+      "scipy_ttest_stat": 6.3914,
+      "scipy_ttest_p": 1.6609750493178304e-10,
+      "scipy_diff_ci95": [
+        0.06696,
+        0.126193
+      ],
+      "bootstrap_lift_ci95_pct": [
+        10.1,
+        19.93
+      ],
+      "matches_analysis_json": true,
+      "weekly_spot_checks": {
+        "week_9": {
+          "mean_treat": 0.108399,
+          "mean_ctrl": 0.07937,
+          "pct_lift": 36.57,
+          "p_value": 5.607615646672869e-17
+        },
+        "week_15": {
+          "mean_treat": 0.08797,
+          "mean_ctrl": 0.081858,
+          "pct_lift": 7.47,
+          "p_value": 0.06195433040707563
+        },
+        "week_16": {
+          "mean_treat": 0.084226,
+          "mean_ctrl": 0.08425,
+          "pct_lift": -0.03,
+          "p_value": 0.9939562896733346
+        }
+      }
+    },
+    "all_12_reconciliation": {
+      "Q1_match": true,
+      "Q3_match": true,
+      "Q8_match": true,
+      "Q9_night_match": true,
+      "Q9_day_match": true,
+      "Q10_raw_oid_dupes": 3702,
+      "Q11_utc_raw_rows": 102224
+    }
+  }
+}
