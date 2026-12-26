@@ -1,26 +1,30 @@
 """
-Zippto Night Owl: Executive Analytics Dashboard (Phase 6)
+Zippto Night Owl: Executive Analytics Dashboard (Cloud-Ready Edition)
 
-Reads directly from data/processed/zippto.db (SQLite) and outputs/ JSON files
-so every KPI, table, and chart matches the verified SQL queries 100%.
+Reads compact, privacy-safe pre-aggregated CSV cubes from outputs/ so the app
+deploys cleanly to Streamlit Community Cloud without requiring the raw dataset
+or the 168 MB SQLite database. Every KPI matches SQL & analysis_results.json 100%.
 """
 
 from __future__ import annotations
 
 import json
-import sqlite3
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-DB_PATH = PROJECT_ROOT / "data" / "processed" / "zippto.db"
 OUTPUTS_DIR = PROJECT_ROOT / "outputs"
 SQL_PATH = PROJECT_ROOT / "sql" / "questions.sql"
+
+CUBE_ORDERS_PATH = OUTPUTS_DIR / "dashboard_orders_cube.csv"
+CUBE_SN_PATH = OUTPUTS_DIR / "dashboard_store_nights_cube.csv"
+CUBE_REP_PATH = OUTPUTS_DIR / "dashboard_repeat_cube.csv"
+ANALYSIS_PATH = OUTPUTS_DIR / "analysis_results.json"
+AUDIT_PATH = OUTPUTS_DIR / "cleaning_audit.json"
 
 st.set_page_config(
     page_title="Zippto Night Owl — CFO Analytics",
@@ -29,7 +33,6 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Subtle, high-contrast executive styling
 st.markdown("""
 <style>
     .block-container { padding-top: 1.5rem; padding-bottom: 2rem; }
@@ -57,35 +60,32 @@ PALETTE = {
     "control": "#94a3b8",
 }
 
+BAND_ORDER = [
+    "00:00-03:59 (Night)",
+    "04:00-05:59 (Early Morning)",
+    "06:00-11:59 (Morning)",
+    "12:00-17:59 (Afternoon)",
+    "18:00-21:59 (Evening Peak)",
+    "22:00-23:59 (Late Evening)",
+]
+
+BUCKET_ORDER = ["1 order(s)", "2 order(s)", "3 order(s)", "4 order(s)", "5 order(s)", "6+ orders"]
+
 
 @st.cache_data(show_spinner=False)
-def load_base_data():
-    conn = sqlite3.connect(DB_PATH)
-    try:
-        orders = pd.read_sql_query("""
-            SELECT
-                order_id, customer_id, store_id, city, order_date_ist,
-                hour_ist, is_night, day_or_night, hour_band, week_num,
-                is_since_launch, experiment_group, gmv, discount, delivery_fee,
-                refund_amount_inr, is_refunded, net_gmv, promised_minutes,
-                delivered_minutes, is_on_time, rider_cost_per_order,
-                packaging_cost, net_revenue_gross, cm_before_store_cost
-            FROM orders_delivered
-        """, conn)
-        store_nights = pd.read_sql_query("SELECT * FROM store_nights", conn)
-        exp_users = pd.read_sql_query("""
-            SELECT e.customer_id, e.experiment_group, c.city
-            FROM experiment_assignment e
-            JOIN customers c ON e.customer_id = c.customer_id
-        """, conn)
-    finally:
-        conn.close()
+def load_dashboard_data():
+    missing = [p.name for p in [CUBE_ORDERS_PATH, CUBE_SN_PATH, CUBE_REP_PATH, ANALYSIS_PATH, AUDIT_PATH] if not p.exists()]
+    if missing:
+        raise FileNotFoundError(f"Missing required files in outputs/: {', '.join(missing)}")
 
-    with open(OUTPUTS_DIR / "analysis_results.json", "r", encoding="utf-8") as f:
+    cube = pd.read_csv(CUBE_ORDERS_PATH)
+    sn_cube = pd.read_csv(CUBE_SN_PATH)
+    rep_cube = pd.read_csv(CUBE_REP_PATH)
+    with open(ANALYSIS_PATH, "r", encoding="utf-8") as f:
         analysis = json.load(f)
-    with open(OUTPUTS_DIR / "cleaning_audit.json", "r", encoding="utf-8") as f:
+    with open(AUDIT_PATH, "r", encoding="utf-8") as f:
         audit = json.load(f)
-    return orders, store_nights, exp_users, analysis, audit
+    return cube, sn_cube, rep_cube, analysis, audit
 
 
 def render_kpi(label: str, value: str, sub: str = ""):
@@ -102,34 +102,29 @@ def render_kpi(label: str, value: str, sub: str = ""):
 
 
 def main():
-    if not DB_PATH.exists():
-        st.error(f"Database not found at `{DB_PATH}`. Run `python src/cleaning.py` and `python src/analysis.py` first.")
-        return
-
-    orders, store_nights, exp_users, analysis, audit = load_base_data()
+    try:
+        cube, sn_cube, rep_cube, analysis, audit = load_dashboard_data()
+    except Exception as exc:
+        st.error(f"Unable to load dashboard data: {exc}")
+        st.stop()
 
     st.title("🦉 Zippto Night Owl: Are Late-Night Orders Making or Losing Money?")
-    st.caption("16-Week Analytics & Free-Delivery Experiment Readout • Single Source of Truth: Cleaned SQLite DB (IST)")
+    st.caption(
+        "16-Week Analytics & Free-Delivery Experiment Readout • "
+        "Powered by Privacy-Safe Pre-Aggregated Cubes (Zero Raw Records Exposed)"
+    )
 
     # ------------------------------------------------------------------
     # Sidebar Filters
     # ------------------------------------------------------------------
     with st.sidebar:
         st.header("Filters")
-        all_cities = sorted(orders["city"].unique().tolist())
+        all_cities = sorted(cube["city"].unique().tolist())
         sel_cities = st.multiselect("City", all_cities, default=all_cities)
 
-        band_order = [
-            "00:00-03:59 (Night)",
-            "04:00-05:59 (Early Morning)",
-            "06:00-11:59 (Morning)",
-            "12:00-17:59 (Afternoon)",
-            "18:00-21:59 (Evening Peak)",
-            "22:00-23:59 (Late Evening)",
-        ]
-        sel_bands = st.multiselect("Hour Band", band_order, default=band_order)
+        sel_bands = st.multiselect("Hour Band", BAND_ORDER, default=BAND_ORDER)
 
-        all_weeks = sorted(orders["week_num"].unique().tolist())
+        all_weeks = sorted(cube["week_num"].unique().tolist())
         default_weeks = [w for w in all_weeks if w >= 9]
         sel_weeks = st.multiselect("Week (Launch = W9)", all_weeks, default=default_weeks)
 
@@ -140,7 +135,10 @@ def main():
         include_nov23 = st.checkbox(
             "Include Nov 23 spillover (16 zero-order store-nights)",
             value=False,
-            help="Primary launch window = 56 nights (W9–W16, 2026-09-28 to 2026-11-22). Checking adds 2026-11-23 (16 zero-order store-nights = ₹36,800).",
+            help=(
+                "Primary launch window = 56 nights (W9–W16, 2026-09-28 to 2026-11-22). "
+                "Checking adds 2026-11-23 (16 zero-order store-nights = ₹36,800)."
+            ),
         )
         st.info(
             "**Quick Definitions**\n"
@@ -153,51 +151,57 @@ def main():
         st.warning("Please select at least one option in every filter.")
         return
 
-    # Filtered delivered orders
-    fdf = orders[
-        orders["city"].isin(sel_cities)
-        & orders["hour_band"].isin(sel_bands)
-        & orders["week_num"].isin(sel_weeks)
-        & orders["experiment_group"].isin(sel_groups)
+    fdf = cube[
+        cube["city"].isin(sel_cities)
+        & cube["hour_band"].isin(sel_bands)
+        & cube["week_num"].isin(sel_weeks)
+        & cube["experiment_group"].isin(sel_groups)
     ].copy()
 
     if fdf.empty:
         st.warning("No delivered orders match the selected filters.")
         return
 
-    # Fixed night store cost matching active City & Week (post-launch) filters
+    # Fixed night store cost matching active City & Week filters
     launch_weeks_selected = [w for w in sel_weeks if w >= 9]
     night_band_selected = "00:00-03:59 (Night)" in sel_bands
-    sn_filtered = store_nights[store_nights["city"].isin(sel_cities)].copy()
+    sn_filtered = sn_cube[sn_cube["city"].isin(sel_cities)].copy()
     if not include_nov23:
         sn_filtered = sn_filtered[sn_filtered["is_spillover_date"] == 0]
+        sn_active = sn_filtered[sn_filtered["week_num"].isin(launch_weeks_selected)]
+    else:
+        valid_sn_weeks = launch_weeks_selected + ([17] if 16 in launch_weeks_selected else [])
+        sn_active = sn_filtered[sn_filtered["week_num"].isin(valid_sn_weeks)]
 
-    # Map store-night date -> week_num (W9 starts 2026-09-28)
-    sn_dt = pd.to_datetime(sn_filtered["order_date_ist"])
-    sn_filtered["week_num"] = ((sn_dt - pd.Timestamp("2026-08-03")).dt.days // 7) + 1
-    sn_active = sn_filtered[sn_filtered["week_num"].isin(launch_weeks_selected)] if not include_nov23 else sn_filtered[
-        sn_filtered["week_num"].isin(launch_weeks_selected + ([17] if 16 in launch_weeks_selected else []))
-    ]
-
-    # Prorate fixed store cost when filtering to a subset of experiment groups (for balanced comparison)
     exp_share = len(sel_groups) / 2.0
     fixed_night_cost_active = float(sn_active["night_store_cost_inr"].sum()) * exp_share if night_band_selected else 0.0
 
-    # KPIs
-    total_orders = len(fdf)
+    # KPIs (computed identically to SQL aggregations)
+    total_orders = int(fdf["orders"].sum())
     total_gmv = float(fdf["gmv"].sum())
     total_net_gmv = float(fdf["net_gmv"].sum())
+    total_discount = float(fdf["discount"].sum())
     aov = total_gmv / total_orders
     total_cm_before_store = float(fdf["cm_before_store_cost"].sum())
     total_cm = total_cm_before_store - fixed_night_cost_active
     cm_per_order = total_cm / total_orders
-    on_time_pct = 100.0 * fdf["is_on_time"].mean()
+    on_time_pct = 100.0 * float(fdf["on_time_orders"].sum()) / total_orders
+    avg_deliv_min = float(fdf["delivered_minutes_sum"].sum()) / total_orders
 
     night_fdf = fdf[fdf["is_night"] == 1]
-    if len(night_fdf) > 0:
-        n_cust = night_fdf.groupby("customer_id")["order_id"].count()
-        night_repeat_pct = 100.0 * (n_cust >= 2).mean()
-        night_repeat_sub = f"{int((n_cust >= 2).sum()):,} / {len(n_cust):,} night customers"
+    night_orders_cnt = int(night_fdf["orders"].sum())
+
+    # Exact repeat cube by (city, experiment_group) over full post-launch window W9-W16
+    rep_f = rep_cube[
+        rep_cube["city"].isin(sel_cities)
+        & rep_cube["experiment_group"].isin(sel_groups)
+    ]
+    if night_orders_cnt > 0 and len(rep_f) > 0:
+        tot_nc = int(rep_f["customers"].sum())
+        tot_rep = int(rep_f["repeat_customers"].sum())
+        night_repeat_pct = 100.0 * tot_rep / tot_nc
+        is_full_launch = set(launch_weeks_selected) == set(range(9, 17))
+        night_repeat_sub = f"{tot_rep:,} / {tot_nc:,} customers" + ("" if is_full_launch else " (W9–W16 basis)")
     else:
         night_repeat_pct = 0.0
         night_repeat_sub = "No night orders in filter"
@@ -205,17 +209,17 @@ def main():
     # KPI Strip
     c1, c2, c3, c4, c5, c6 = st.columns(6)
     with c1:
-        render_kpi("Delivered Orders", f"{total_orders:,}", f"Night: {len(night_fdf):,} ({100*len(night_fdf)/total_orders:.1f}%)")
+        render_kpi("Delivered Orders", f"{total_orders:,}", f"Night: {night_orders_cnt:,} ({100*night_orders_cnt/total_orders:.1f}%)")
     with c2:
         render_kpi("Gross GMV", f"₹{total_gmv/1e6:.2f}M", f"Net GMV: ₹{total_net_gmv/1e6:.2f}M")
     with c3:
-        render_kpi("AOV (GMV)", f"₹{aov:,.2f}", f"Avg disc: ₹{fdf['discount'].mean():.2f}")
+        render_kpi("AOV (GMV)", f"₹{aov:,.2f}", f"Avg disc: ₹{total_discount/total_orders:.2f}")
     with c4:
         render_kpi("CM / Order", f"₹{cm_per_order:,.2f}", f"Total CM: ₹{total_cm/1e6:.2f}M")
     with c5:
         render_kpi("Night Repeat Rate", f"{night_repeat_pct:.2f}%", night_repeat_sub)
     with c6:
-        render_kpi("On-Time %", f"{on_time_pct:.2f}%", f"Avg delivery: {fdf['delivered_minutes'].mean():.1f} min")
+        render_kpi("On-Time %", f"{on_time_pct:.2f}%", f"Avg delivery: {avg_deliv_min:.1f} min")
 
     # ------------------------------------------------------------------
     # Tabs
@@ -234,7 +238,7 @@ def main():
         with col_l:
             wk_trend = (
                 fdf.groupby(["week_num", "day_or_night"], as_index=False)
-                .agg(orders=("order_id", "count"), gmv=("gmv", "sum"))
+                .agg(orders=("orders", "sum"), gmv=("gmv", "sum"))
             )
             fig_wk = px.line(
                 wk_trend, x="week_num", y="orders", color="day_or_night", markers=True,
@@ -249,7 +253,7 @@ def main():
         with col_r:
             hr_dist = (
                 fdf.groupby(["hour_ist", "day_or_night"], as_index=False)
-                .agg(orders=("order_id", "count"))
+                .agg(orders=("orders", "sum"))
             )
             fig_hr = px.bar(
                 hr_dist, x="hour_ist", y="orders", color="day_or_night",
@@ -280,7 +284,7 @@ def main():
         with col_r2:
             ref_seg = (
                 fdf.groupby(["city", "day_or_night"], as_index=False)
-                .agg(gmv=("gmv", "sum"), refunds=("refund_amount_inr", "sum"), orders=("order_id", "count"), ref_orders=("is_refunded", "sum"))
+                .agg(gmv=("gmv", "sum"), refunds=("refund_amount_inr", "sum"))
             )
             ref_seg["refund_rate_gmv_pct"] = 100.0 * ref_seg["refunds"] / ref_seg["gmv"]
             fig_ref = px.bar(
@@ -292,21 +296,16 @@ def main():
             fig_ref.update_layout(height=340, legend_title_text="")
             st.plotly_chart(fig_ref, use_container_width=True)
 
-        # Customer repeat behavior
-        if len(night_fdf) > 0:
-            cust_counts = night_fdf.groupby("customer_id", as_index=False).agg(night_orders=("order_id", "count"))
-            cust_counts["bucket"] = np.where(
-                cust_counts["night_orders"] >= 6, "6+ orders", cust_counts["night_orders"].astype(str) + " order(s)"
-            )
-            bucket_order = ["1 order(s)", "2 order(s)", "3 order(s)", "4 order(s)", "5 order(s)", "6+ orders"]
+        if night_orders_cnt > 0 and len(rep_f) > 0:
             b_df = (
-                cust_counts["bucket"].value_counts().reindex(bucket_order, fill_value=0).reset_index()
+                rep_f.groupby("bucket", as_index=False)
+                .agg(customers=("customers", "sum"))
             )
-            b_df.columns = ["bucket", "customers"]
+            b_df = b_df.set_index("bucket").reindex(BUCKET_ORDER, fill_value=0).reset_index()
             b_df["pct"] = 100.0 * b_df["customers"] / b_df["customers"].sum()
             fig_rep = px.bar(
                 b_df, x="bucket", y="customers", text=b_df["pct"].map(lambda x: f"{x:.1f}%"),
-                title="Customer Night Order Frequency (Repeat Behavior)",
+                title="Customer Night Order Frequency (Repeat Behavior, W9–W16)",
                 labels={"bucket": "Night Orders per Customer", "customers": "Unique Customers"},
                 color_discrete_sequence=["#6366f1"],
             )
@@ -319,12 +318,8 @@ def main():
         col_u1, col_u2 = st.columns(2)
 
         with col_u1:
-            # City-wise CM per Night Order
-            n_city = fdf[fdf["is_night"] == 1].groupby("city", as_index=False).agg(
-                night_orders=("order_id", "count"),
-                net_rev=("net_revenue_gross", "sum"),
-                rider=("rider_cost_per_order", "sum"),
-                pkg=("packaging_cost", "sum"),
+            n_city = night_fdf.groupby("city", as_index=False).agg(
+                night_orders=("orders", "sum"),
                 cm_before=("cm_before_store_cost", "sum"),
             )
             sn_city = sn_active.groupby("city", as_index=False).agg(fixed_cost=("night_store_cost_inr", "sum"))
@@ -332,7 +327,6 @@ def main():
             if not n_city.empty:
                 n_city = n_city.merge(sn_city, on="city", how="left")
                 n_city["fixed_cost"] = n_city["fixed_cost"].fillna(0.0)
-                n_city["store_per_ord"] = n_city["fixed_cost"] / n_city["night_orders"]
                 n_city["cm_per_order"] = (n_city["cm_before"] - n_city["fixed_cost"]) / n_city["night_orders"]
                 n_city = n_city.sort_values("cm_per_order")
                 fig_cm_city = px.bar(
@@ -349,13 +343,11 @@ def main():
                 st.info("Select the Night hour band (`00:00-03:59 (Night)`) to view night CM by city.")
 
         with col_u2:
-            # Waterfall for Night Order unit economics
-            if len(night_fdf) > 0:
-                n_ord = len(night_fdf)
-                nr_u = float(night_fdf["net_revenue_gross"].sum()) / n_ord
-                rid_u = float(night_fdf["rider_cost_per_order"].sum()) / n_ord
-                pkg_u = float(night_fdf["packaging_cost"].sum()) / n_ord
-                st_u = fixed_night_cost_active / n_ord
+            if night_orders_cnt > 0:
+                nr_u = float(night_fdf["net_revenue_gross"].sum()) / night_orders_cnt
+                rid_u = float(night_fdf["rider_cost"].sum()) / night_orders_cnt
+                pkg_u = float(night_fdf["packaging_cost"].sum()) / night_orders_cnt
+                st_u = fixed_night_cost_active / night_orders_cnt
                 cm_u = nr_u - rid_u - pkg_u - st_u
                 fig_wf = go.Figure(go.Waterfall(
                     orientation="v",
@@ -372,12 +364,10 @@ def main():
                 st.plotly_chart(fig_wf, use_container_width=True)
 
         st.markdown("#### Contribution Margin by Hour Band (Official Post-Launch Snapshot)")
-        ue_hb = pd.DataFrame(analysis["unit_economics"]["by_hour_band"])
-        st.dataframe(ue_hb, use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(analysis["unit_economics"]["by_hour_band"]), use_container_width=True, hide_index=True)
 
         st.markdown("#### City × Day/Night Unit Economics (Official Post-Launch Snapshot)")
-        ue_cdn = pd.DataFrame(analysis["unit_economics"]["by_city_day_night"])
-        st.dataframe(ue_cdn, use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(analysis["unit_economics"]["by_city_day_night"]), use_container_width=True, hide_index=True)
 
     # ==================== TAB 3: EXPERIMENT ANALYSIS ====================
     with tab_exp:
@@ -389,9 +379,9 @@ def main():
         with e1:
             render_kpi("Headline Lift (W9–W16)", f"{q12['pct_lift']:+.2f}%", f"95% CI: [{q12['pct_lift_ci95_low']:+.2f}%, {q12['pct_lift_ci95_high']:+.2f}%]")
         with e2:
-            render_kpi("SRM Balance Check", f"p = {exp_dd['srm_check']['p_value']:.4f}", f"50.23% vs 49.77% (PASS)")
+            render_kpi("SRM Balance Check", f"p = {exp_dd['srm_check']['p_value']:.4f}", "50.23% vs 49.77% (PASS)")
         with e3:
-            render_kpi("Night CM / Order Impact", f"₹{exp_dd['night_order_cm_before_store']['diff']:+.2f}", f"₹37.26 vs ₹61.99 (before store cost)")
+            render_kpi("Night CM / Order Impact", f"₹{exp_dd['night_order_cm_before_store']['diff']:+.2f}", "₹37.26 vs ₹61.99 (pre-store)")
         with e4:
             render_kpi("Week 16 Lift", f"{exp_dd['weekly_novelty'][-1]['pct_lift']:+.2f}%", f"p = {exp_dd['weekly_novelty'][-1]['p_value']:.3f} (NOVELTY DECAY)")
 
@@ -430,7 +420,6 @@ def main():
             )
             st.plotly_chart(fig_arm, use_container_width=True)
 
-        st.markdown("#### Full Experiment Metrics Table")
         exp_table = pd.DataFrame([
             {"Metric": "Night Orders / Assigned User (ITT)", "free_delivery": f"{q12['mean_treatment']:.4f}", "control": f"{q12['mean_control']:.4f}", "Diff / Lift": f"{q12['pct_lift']:+.2f}%", "p-value": f"{q12['p_value']:.2e}"},
             {"Metric": "Night Conversion Rate (%)", "free_delivery": f"{exp_dd['night_conversion_itt']['free_delivery_rate_pct']:.2f}%", "control": f"{exp_dd['night_conversion_itt']['control_rate_pct']:.2f}%", "Diff / Lift": f"{exp_dd['night_conversion_itt']['abs_diff_pp']:+.2f} pp", "p-value": f"{exp_dd['night_conversion_itt']['p_value']:.2e}"},
