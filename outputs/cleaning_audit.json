@@ -1,0 +1,92 @@
+{
+  "raw_counts": {
+    "total_raw_rows": 340249,
+    "raw_delivered": 321328,
+    "raw_refunded": 10128,
+    "raw_cancelled": 8793,
+    "raw_test_rows": 917,
+    "raw_test_dupes": 17,
+    "raw_exact_row_dupes": 1133,
+    "raw_order_id_dupes": 3702,
+    "raw_nonref_order_id_dupes": 3579,
+    "raw_ref_order_id_dupes": 123,
+    "raw_utc_rows": 102224,
+    "raw_city_counts": {
+      "Bengaluru": 80300,
+      "Mumbai": 72839,
+      "Gurugram": 42640,
+      "Hyderabad": 42111,
+      "Bombay": 15687,
+      "mumbai": 15577,
+      "bengaluru ": 11624,
+      "Bangalore": 11578,
+      "BLR": 11501,
+      "Gurgaon": 9228,
+      "gurugram": 9088,
+      "hyderabad ": 9041,
+      "Hyd": 9035
+    }
+  },
+  "clean_counts": {
+    "orders_all_clean": 335647,
+    "orders_delivered": 316981,
+    "orders_cancelled": 8661,
+    "refunds_clean": 10005,
+    "delivered_since_launch": 173726,
+    "delivered_night_since_launch": 29343,
+    "delivered_night_pre_launch": 0,
+    "non_night_enabled_store_night_orders": 0
+  },
+  "store_nights": {
+    "night_enabled_stores": 16,
+    "total_store_nights_56d": 896,
+    "zero_order_store_nights_56d": 0,
+    "total_store_nights_57d_incl_nov23": 912,
+    "zero_order_store_nights_57d_incl_nov23": 16,
+    "night_store_cost_per_night": 2300.0,
+    "total_fixed_night_cost_56d": 2060800.0,
+    "total_fixed_night_cost_57d": 2097600.0
+  },
+  "steps": [
+    {
+      "step": "1_city_standardization",
+      "issue": "Inconsistent city spellings, aliases, casing, and trailing spaces (13 raw values -> 4 canonical).",
+      "method": "Trim whitespace, lowercase, map aliases via CITY_MAP (BLR/Bangalore->Bengaluru, Bombay->Mumbai, Gurgaon->Gurugram, Hyd->Hyderabad).",
+      "rows_before": 340249,
+      "rows_affected": 102359,
+      "rows_after": 340249
+    },
+    {
+      "step": "2_timestamp_ist_conversion",
+      "issue": "Mixed timezones: legacy_pos records are UTC (ISO-8601 'Z'), app records are naive IST.",
+      "method": "Parse legacy_pos as UTC, convert to Asia/Kolkata (+05:30), strip tzinfo; parse app as naive IST.",
+      "rows_before": 340249,
+      "rows_affected": 102224,
+      "rows_after": 340249
+    },
+    {
+      "step": "3_deduplicate_order_id",
+      "issue": "Duplicate order rows (1,133 exact row duplicates; 3,702 duplicate order_ids due to differing city spellings and UTC/IST source_system copies).",
+      "method": "Deduplicate on order_id after city & timestamp normalization, preferring source_system='app' deterministically. Verified 0 GMV conflicts.",
+      "rows_before": 340249,
+      "rows_affected": 3702,
+      "rows_after": 336547
+    },
+    {
+      "step": "4_remove_test_orders",
+      "issue": "Internal QA test orders (is_test=True, customer_id='C_TEST_QA'): 917 raw rows (900 unique order_ids after dedup).",
+      "method": "Filter out rows where is_test is True. Verified 100% FK match to customers.csv and experiment_assignment.csv afterward.",
+      "rows_before": 336547,
+      "rows_affected": 900,
+      "rows_after": 335647
+    },
+    {
+      "step": "5_link_refunds_and_filter_delivered",
+      "issue": "10,005 unique REFUNDED rows (negative GMV, '-R' suffix) and 8,762 unique CANCELLED rows must not be double-counted as orders.",
+      "method": "Preserve all 10,005 unique refunds in refunds_clean linked via parent_order_id (100% matched to DELIVERED orders) and aggregate refund_amount_inr onto orders_delivered. Separate CANCELLED into orders_cancelled.",
+      "rows_before": 335647,
+      "rows_affected": 18666,
+      "rows_after": 316981
+    }
+  ]
+}
